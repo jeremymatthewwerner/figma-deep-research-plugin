@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body { font: 12px/1.4 Inter, system-ui, sans-serif; margin: 0; }
+    .wrap { padding: 12px; display: grid; gap: 8px; }
+    textarea { width: 100%; min-height: 80px; }
+    .row { display: grid; gap: 6px; }
+    button { padding: 6px 10px; }
+    .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .mono  { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .small { color: #666; }
+    #result { white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 120px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="row">
+      <label><b>User goal</b></label>
+      <textarea id="userInput" placeholder="e.g., Compare Garmin 965 vs Apple Watch Ultra for turn-by-turn running prompts..."></textarea>
+      <button id="makePrompt">Make Prompt</button>
+      <label class="small">Prompt preview (editable):</label>
+      <textarea id="promptPreview" class="mono"></textarea>
+      <button id="send">Send to Deep Research</button>
+    </div>
+
+    <div class="row">
+      <label><b>Research result</b></label>
+      <div id="result" class="mono">—</div>
+    </div>
+
+    <div class="row">
+      <label><b>Translation spec</b> <span class="small">(describes UI to generate)</span></label>
+      <textarea id="spec" class="mono" placeholder="FRAME title:'Comparison Tool' layout:vertical gap:12 padding:16
+TEXT 'Device comparison'
+INPUT id:deviceA label:'Device A'
+INPUT id:deviceB label:'Device B'
+BUTTON id:run label:'Run Comparison' action:researchRefine"></textarea>
+      <div class="cols">
+        <button id="build">Build UI in Figma</button>
+        <button id="refine">Refine & Re-Research</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const userInput = document.getElementById('userInput');
+    const promptPreview = document.getElementById('promptPreview');
+    const resultDiv = document.getElementById('result');
+    const spec = document.getElementById('spec');
+
+    document.getElementById('makePrompt').onclick = () => {
+      const base = (userInput.value || "").trim();
+      promptPreview.value =
+`You are a deep-research agent. Task:
+${base}
+
+Deliver: a concise, sourced report with key bullets and recommended next questions.`;
+    };
+
+    document.getElementById('send').onclick = () => {
+      const prompt = promptPreview.value || userInput.value;
+      parent.postMessage({ pluginMessage: { type: 'research-request', prompt }}, '*');
+      resultDiv.textContent = 'Loading…';
+    };
+
+    document.getElementById('build').onclick = () => {
+      parent.postMessage({ pluginMessage: { type: 'build-ui', spec: spec.value }}, '*');
+    };
+
+    document.getElementById('refine').onclick = () => {
+      const refinement = promptPreview.value + `
+
+Refine based on current research:
+${resultDiv.textContent}
+
+New goals (from UI spec intent):
+${spec.value}
+`;
+      parent.postMessage({ pluginMessage: { type: 'research-request', prompt: refinement }}, '*');
+      resultDiv.textContent = 'Refining…';
+    };
+
+    onmessage = (event) => {
+      const msg = event.data.pluginMessage;
+      if (!msg) return;
+      if (msg.type === 'research-status') {
+        // Show status updates while research is in progress
+        resultDiv.textContent = 'Research in progress...\n\n' + msg.data;
+      }
+      if (msg.type === 'research-response') {
+        resultDiv.textContent = msg.data || '(empty response)';
+      }
+      if (msg.type === 'error') {
+        resultDiv.textContent = 'Error: ' + msg.message;
+      }
+    };
+  </script>
+</body>
+</html>
